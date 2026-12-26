@@ -5,7 +5,8 @@ export interface PostgresConfig {
     port: string;
     database: string;
     username: string;
-    password: string
+    password: string;
+    ssl?: boolean;
 }
 
 
@@ -20,6 +21,7 @@ export async function testConnection(config: PostgresConfig): Promise<void> {
         database: config.database,
         user: config.username,
         password: config.password,
+        ssl: config.ssl ? { rejectUnauthorized: false } : false,
         connectionTimeoutMillis: 10000
     })
 

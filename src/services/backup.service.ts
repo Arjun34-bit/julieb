@@ -5,7 +5,7 @@ import { PostgresConfig } from "./postgres.service";
 import ora from "ora";
 
 
-const BACKUP_DIR = path.resolve(process.cwd(), 'backups')
+export const BACKUP_DIR = path.resolve(process.cwd(), 'backups')
 
 
 function generateBackupFileName(database: string): string {
@@ -75,7 +75,8 @@ async function executePgDump(
         const child = spawn('pg_dump', args, {
             env: {
                 ...process.env,
-                PGPASSWORD: config.password
+                PGPASSWORD: config.password,
+                PGSSLMODE: config.ssl ? 'require' : 'disable'
             },
             stdio: ['ignore', 'ignore', 'pipe', ]
         });
@@ -114,7 +115,7 @@ async function executePgDump(
         });
 
         child.on('error', (error) => {
-            reject (new Error(`Failed to start pg_dump: ${error.message}`))
+            fail(new Error(`Failed to start pg_dump: ${error.message}`))
         })
 
         child.on('close', async (code, signal) => {
@@ -157,7 +158,7 @@ async function executePgDump(
 }
 
 
-async function validateBackup(backupFilePath: string): Promise <void> {
+export async function validateBackup(backupFilePath: string): Promise <void> {
 
     return new Promise((resolve, reject) => {
 

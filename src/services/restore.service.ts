@@ -11,7 +11,7 @@ interface RestoreCommandError extends Error {
 }
 
 
-function isTransactionTimeoutCompatibilityError(
+export function isRestoreCompatibilityError(
     error: unknown
 ): boolean {
     if(!(error instanceof Error)){
@@ -20,12 +20,8 @@ function isTransactionTimeoutCompatibilityError(
 
     const stderr = (error as RestoreCommandError).stderr ?? error.message;
 
-    const unsupportedParamater = /unrecognized configuration parameter\s+"transaction_timeout"/i.test(stderr)
-
-
-    const incompatibleStatement = /Command was:\s*SET\s+transaction_timeout\s*=\s*0|s*;/i.test(stderr)
-
-    return unsupportedParamater && incompatibleStatement
+    return /^.*ERROR:\s+unrecognized configuration parameter\s+"transaction_timeout"\s*$/im.test(stderr)
+        || /^.*ERROR:\s+unrecognized parameter\s+"pg_attver"\s*$/im.test(stderr);
 }
 
 
@@ -53,7 +49,8 @@ function executePgRestore(
         const child = spawn("pg_restore", args, {
             env: {
                 ...process.env,
-                PGPASSWORD: config.password
+                PGPASSWORD: config.password,
+                PGSSLMODE: config.ssl ? 'require' : 'disable'
             },
             stdio: ["ignore", "ignore", "pipe"],
         })
@@ -163,7 +160,7 @@ export async function restoreBackup(
         console.log("Database restored successfully using pg_restore.")
         return
     } catch (error) {
-        if(!isTransactionTimeoutCompatibilityError(error)){
+        if(!isRestoreCompatibilityError(error)){
             throw error
         }
 

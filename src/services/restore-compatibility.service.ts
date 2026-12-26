@@ -7,8 +7,6 @@ import { once } from "node:events";
 import { finished } from "node:stream/promises";
 import { createInterface } from "node:readline";
 import { PostgresConfig } from "./postgres.service";
-import { exitCode } from "node:process";
-import { backup } from "node:sqlite";
 
 
 interface CommandResult {
@@ -37,13 +35,14 @@ class CommandExecutionError extends Error {
 function executeCommand(
     command: string,
     args: string[],
-    password: string
+    config: PostgresConfig
 ): Promise<CommandResult> {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, {
             env: {
                 ...process.env,
-                PGPASSWORD: password,
+                PGPASSWORD: config.password,
+                PGSSLMODE: config.ssl ? "require" : "disable",
             },
             stdio: ["ignore", "ignore", "pipe"],
         });
@@ -90,7 +89,27 @@ function executeCommand(
 }
 
 
-async function createCleanSqlFile(
+const identifier = '(?:"(?:[^"]|"")*"|[\\w$]+)';
+const columnOptions = new RegExp(
+    "^(\\s*ALTER TABLE(?: ONLY)? " + identifier + "(?:\\." + identifier +
+    ")? ALTER COLUMN " + identifier + " SET \\()(.+)(\\);\\s*)$",
+    "i"
+);
+
+function cleanColumnOptions(line: string): string | undefined {
+    const match = columnOptions.exec(line);
+    if (!match) return line;
+    const options = match[2].match(/(?:'(?:''|[^'])*'|[^,'])+/g);
+    if (!options) return line;
+
+    const retained = options.filter((option) =>
+        !/^\s*"?pg_attver"?\s*=\s*(?:\d+|'\d+(?:\/\d+)?')\s*$/i.test(option)
+    );
+    if (retained.length === options.length) return line;
+    if (retained.length) return match[1] + retained.join(",").trim() + match[3];
+}
+
+export async function createCleanSqlFile(
     sourcePath: string,
     destinationPath: string,
 ): Promise<void> {
@@ -106,17 +125,23 @@ async function createCleanSqlFile(
     const finishedPromise = finished(writer);
 
 
+    let sectionType: string | undefined;
+    let inCopyData = false;
     try {
-        for await (const line of reader){
-
-            if (
-                /^\s*SET\s+transaction_timeout\s*=\s*0\s*;\s*$/i.test(line)
-            ) {
-                continue;
+        for await (const line of reader) {
+            let output: string | undefined = line;
+            if (inCopyData) {
+                if (line === "\\.") inCopyData = false;
+            } else {
+                const section = /^-- (?:Name|Data for Name): .*; Type: ([^;]+); Schema: /.exec(line);
+                if (section) sectionType = section[1];
+                if (/^COPY .* FROM stdin;$/i.test(line)) inCopyData = true;
+                if (sectionType === "TABLE") output = cleanColumnOptions(line);
+                if (!sectionType && /^\s*SET\s+transaction_timeout\s*=\s*0\s*;\s*$/i.test(line)) {
+                    output = undefined;
+                }
             }
-
-
-            if(!writer.write(`${line}\n`)){
+            if (output !== undefined && !writer.write(output + "\n")) {
                 await once(writer, "drain")
             }
         }
@@ -158,7 +183,7 @@ export async function restoreBackupUsingSql(
                 rawSqlPath,
                 backupFilePath
             ],
-            config.password
+            config
         )
 
         console.log("Applying known PostgreSQL compatibility fix...")
@@ -186,13 +211,11 @@ export async function restoreBackupUsingSql(
                 "--file",
                 cleanedSqlPath
             ],
-            config.password
+            config
         )
 
 
         console.log("SQL-based restoration completed successfully.")
-    } catch (error) {
-        
     } finally {
         await rm(temporaryDirectory, {
             recursive: true,

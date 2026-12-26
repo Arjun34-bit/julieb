@@ -9,9 +9,9 @@ export function generateRandom() {
   return Math.floor(Math.random() * 90) + 10;
 }
 
-export async function askPassword(): Promise<string> {
+export async function askPassword(message = "Enter Password"): Promise<string> {
   const value = await password({
-    message: "Enter Password",
+    message,
     mask: "*",
   });
 
@@ -51,13 +51,17 @@ export async function askDatabase(defaultValue: string = "postgres"): Promise<st
   return value;
 }
 
+export function askSslMode(target: string): Promise<boolean> {
+  return confirm({ message: `Require SSL for the ${target} database?`, default: false });
+}
+
 export async function askUsername(): Promise<string> {
   const value = await input({
     message: "Enter Username",
     validate: (value) => !!value.trim() || "Username is required"
   });
 
-  return value;
+  return value.trim();
 }
 
 

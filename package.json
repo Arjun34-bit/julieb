@@ -1,8 +1,16 @@
 {
   "name": "julieb",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "A lightweight interactive CLI for database backup and restoration",
+  "main": "./dist/index.js",
+  "bin": {
+    "julieb": "./dist/index.js"
+  },
+   "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
@@ -16,8 +24,14 @@
     "database",
     "cli"
   ],
-  "author": "",
-  "license": "ISC",
+  "author": "Arjun Madhu Devendra",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@inquirer/prompts": "^8.8.2",
     "chalk": "^6.0.1",

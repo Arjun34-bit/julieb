@@ -1,3 +1,9 @@
+#!/usr/bin/env node
+
+// Existing CLI imports and implementation
+
+
+
 import { Command } from "commander";
 import chalk from "chalk";
 import { registerConnectCommand } from "./commands/connect";
